@@ -1,0 +1,32 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun x tsc --noEmit
+      - run: bun test
+      - run: |
+          mkdir -p dist
+          bun build src/index.ts --compile --target=bun-linux-x64 --outfile dist/devgate-linux-x64
+          bun build src/index.ts --compile --target=bun-linux-arm64 --outfile dist/devgate-linux-arm64
+          (cd dist && sha256sum devgate-linux-x64 devgate-linux-arm64 > SHA256SUMS.txt)
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/devgate-linux-x64
+            dist/devgate-linux-arm64
+            dist/SHA256SUMS.txt
