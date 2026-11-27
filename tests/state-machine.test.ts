@@ -108,6 +108,14 @@ function makeTempDir(): string {
   return dir;
 }
 
+async function waitUntil(pred: () => boolean, timeoutMs = 2000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (pred()) return;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
 afterEach(() => {
   while (stores.length > 0) stores.pop()?.close();
   while (tempDirs.length > 0) {
@@ -365,9 +373,7 @@ describe("StateMachine", () => {
     await sm.handleIncomingAction({ kind: "command", command: "run", preset: "echoSecret" });
     await sm.handleIncomingAction({ kind: "command", command: "run", preset: "slow" });
 
-    for (let i = 0; i < 40 && channel.notifications.length < 6; i += 1) {
-      await new Promise((r) => setTimeout(r, 25));
-    }
+    await waitUntil(() => channel.notifications.length >= 6);
 
     await sm.handleIncomingAction({ kind: "command", command: "history", limit: 5 });
 
@@ -441,12 +447,12 @@ describe("Daemon Unix socket server & IPC lifecycle", () => {
         socketPath,
         abortController.signal,
       );
-      // Give the server a tick to register the request before aborting.
-      await new Promise((r) => setTimeout(r, 25));
+      // Wait for the server to register the request before aborting.
+      await waitUntil(() => sm.pendingCount === 1);
       expect(sm.pendingCount).toBe(1);
       abortController.abort();
       await expect(pendingApprove).rejects.toThrow();
-      await new Promise((r) => setTimeout(r, 25));
+      await waitUntil(() => sm.pendingCount === 0);
       expect(sm.pendingCount).toBe(0);
 
       // Test /ask normal resolution over Unix socket
@@ -454,7 +460,7 @@ describe("Daemon Unix socket server & IPC lifecycle", () => {
         { source: "mcp", question: "Continue?", options: ["Yes", "No"], cwd: dir, timeoutSec: 60 },
         socketPath,
       );
-      await new Promise((r) => setTimeout(r, 25));
+      await waitUntil(() => channel.sentAsks.length >= 1);
       const askId = channel.sentAsks[0]?.id ?? "";
       await sm.resolveAsk(askId, "Yes");
       const askRes = await askPromise;
@@ -462,7 +468,7 @@ describe("Daemon Unix socket server & IPC lifecycle", () => {
 
       // Test /shutdown
       await requestShutdown(socketPath);
-      await new Promise((r) => setTimeout(r, 30));
+      await waitUntil(() => shutdownTriggered);
       expect(shutdownTriggered).toBe(true);
       await expect(checkHealth(socketPath)).rejects.toThrow(DaemonUnavailableError);
     } finally {

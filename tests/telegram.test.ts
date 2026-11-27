@@ -257,7 +257,10 @@ describe("TelegramAdapter callbacks, allowlist, parsing, and polling", () => {
       actions.push(a);
     });
 
-    await new Promise((r) => setTimeout(r, 40));
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline && actions.length === 0) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
 
     expect(backoffs).toEqual([1000]);
     expect(savedOffsets).toEqual([51]);

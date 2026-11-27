@@ -117,14 +117,19 @@ async function handleRunPreset(deps: CommandHandlerDeps, presetName: string): Pr
     stdout: "pipe",
     stderr: "pipe",
     stdin: "ignore",
+    detached: true,
   });
 
   const timer = setTimeout(() => {
     timedOut = true;
     try {
-      proc.kill("SIGKILL");
+      process.kill(-proc.pid, "SIGKILL");
     } catch {
-      // Child already exited.
+      try {
+        proc.kill("SIGKILL");
+      } catch {
+        // Child already exited.
+      }
     }
   }, preset.timeout_sec * 1000);
 
